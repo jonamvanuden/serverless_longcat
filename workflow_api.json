@@ -1,0 +1,431 @@
+{
+  "10": {
+    "inputs": {
+      "image": "portrait_480x832_logo.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Portrait (first frame + identity)"
+    }
+  },
+  "11": {
+    "inputs": {
+      "audio": "audio (2).wav"
+    },
+    "class_type": "LoadAudio",
+    "_meta": {
+      "title": "Load Voiceover"
+    }
+  },
+  "13": {
+    "inputs": {
+      "value": 480
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Width"
+    }
+  },
+  "14": {
+    "inputs": {
+      "value": 832
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Height"
+    }
+  },
+  "20": {
+    "inputs": {
+      "anchor": "return to portrait",
+      "restart_min_seconds": 40,
+      "restart_max_seconds": 60,
+      "min_pause_seconds": 0.4,
+      "audio": [
+        "11",
+        0
+      ]
+    },
+    "class_type": "LongCatLongformSplit",
+    "_meta": {
+      "title": "Split (next unfinished window)"
+    }
+  },
+  "21": {
+    "inputs": {
+      "suffix": ".mp4",
+      "source_title": "",
+      "name_suffix": "_fp8normalcompile_640"
+    },
+    "class_type": "LongCatLongformAudioName",
+    "_meta": {
+      "title": "Output name (audio filename + name_suffix)"
+    }
+  },
+  "30": {
+    "inputs": {
+      "description": ""
+    },
+    "class_type": "LongCatLongformPrompt",
+    "_meta": {
+      "title": "Prompt (optional - leave empty or describe the portrait)"
+    }
+  },
+  "40": {
+    "inputs": {
+      "model": "LongCat-Avatar-15_bf16.safetensors",
+      "base_precision": "bf16",
+      "quantization": "fp8_e4m3fn_scaled_fast",
+      "load_device": "main_device",
+      "attention_mode": "sageattn",
+      "rms_norm_function": "default",
+      "compile_args": [
+        "73",
+        0
+      ],
+      "lora": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "WanVideoModelLoader",
+    "_meta": {
+      "title": "LongCat-Avatar 1.5 (fp8 e4m3fn)"
+    }
+  },
+  "41": {
+    "inputs": {
+      "lora": "LongCat-Avatar-15_dmd_distill_lora_rank128_bf16.safetensors",
+      "strength": 1,
+      "low_mem_load": false,
+      "merge_loras": true
+    },
+    "class_type": "WanVideoLoraSelect",
+    "_meta": {
+      "title": "DMD distill LoRA (8 steps)"
+    }
+  },
+  "43": {
+    "inputs": {
+      "model_name": "Wan2_1_VAE_bf16.safetensors",
+      "precision": "bf16",
+      "use_cpu_cache": false,
+      "verbose": false
+    },
+    "class_type": "WanVideoVAELoader",
+    "_meta": {
+      "title": "Wan 2.1 VAE"
+    }
+  },
+  "45": {
+    "inputs": {
+      "model": "whisper_large_v3_encoder_fp16.safetensors",
+      "base_precision": "fp16",
+      "load_device": "main_device"
+    },
+    "class_type": "WhisperModelLoader",
+    "_meta": {
+      "title": "Whisper large-v3 encoder"
+    }
+  },
+  "46": {
+    "inputs": {
+      "shift": 7
+    },
+    "class_type": "LongCatLongformSigmas",
+    "_meta": {
+      "title": "v1.5 Distill Sigmas (8 steps, shift 7)"
+    }
+  },
+  "47": {
+    "inputs": {
+      "scheduler": "euler",
+      "steps": 8,
+      "shift": 7,
+      "start_step": 0,
+      "end_step": -1,
+      "enhance_hf": false,
+      "sigmas": [
+        "46",
+        0
+      ]
+    },
+    "class_type": "WanVideoSchedulerv2",
+    "_meta": {
+      "title": "Scheduler (euler, custom sigmas)"
+    }
+  },
+  "50": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "width": [
+        "13",
+        0
+      ],
+      "height": [
+        "14",
+        0
+      ],
+      "crop": "center",
+      "image": [
+        "10",
+        0
+      ]
+    },
+    "class_type": "ImageScale",
+    "_meta": {
+      "title": "Crop portrait to canvas"
+    }
+  },
+  "51": {
+    "inputs": {
+      "enable_vae_tiling": false,
+      "tile_x": 272,
+      "tile_y": 272,
+      "tile_stride_x": 144,
+      "tile_stride_y": 128,
+      "noise_aug_strength": 0,
+      "latent_strength": 1,
+      "vae": [
+        "43",
+        0
+      ],
+      "image": [
+        "50",
+        0
+      ]
+    },
+    "class_type": "WanVideoEncode",
+    "_meta": {
+      "title": "Encode portrait"
+    }
+  },
+  "53": {
+    "inputs": {
+      "chunk_index": [
+        "20",
+        12
+      ],
+      "opens_on_portrait": [
+        "20",
+        11
+      ],
+      "portrait": [
+        "50",
+        0
+      ],
+      "portrait_latent": [
+        "51",
+        0
+      ]
+    },
+    "class_type": "LongCatLongformCarry",
+    "_meta": {
+      "title": "Opening + Reference"
+    }
+  },
+  "55": {
+    "inputs": {
+      "normalize_loudness": false,
+      "num_frames": [
+        "20",
+        2
+      ],
+      "fps": 25,
+      "audio_scale": 1,
+      "audio_cfg_scale": 1,
+      "multi_audio_type": "para",
+      "whisper_model": [
+        "45",
+        0
+      ],
+      "audio_1": [
+        "20",
+        1
+      ]
+    },
+    "class_type": "LongCatAvatarWhisperEmbeds",
+    "_meta": {
+      "title": "Whisper Embeds (window audio, 25 fps)"
+    }
+  },
+  "56": {
+    "inputs": {
+      "num_frames": [
+        "20",
+        3
+      ],
+      "overlap": [
+        "20",
+        4
+      ],
+      "frames_processed": [
+        "20",
+        5
+      ],
+      "if_not_enough_audio": "pad_with_start",
+      "ref_frame_index": [
+        "20",
+        6
+      ],
+      "ref_mask_frame_range": [
+        "20",
+        7
+      ],
+      "prev_latents": [
+        "51",
+        0
+      ],
+      "audio_embeds": [
+        "55",
+        0
+      ],
+      "ref_latent": [
+        "53",
+        1
+      ],
+      "prev_images": [
+        "53",
+        0
+      ],
+      "vae": [
+        "43",
+        0
+      ]
+    },
+    "class_type": "WanVideoLongCatAvatarExtendEmbeds",
+    "_meta": {
+      "title": "LongCat Extend Embeds (opening + audio + reference)"
+    }
+  },
+  "57": {
+    "inputs": {
+      "model_name": "umt5-xxl-enc-bf16.safetensors",
+      "precision": "bf16",
+      "positive_prompt": [
+        "30",
+        0
+      ],
+      "negative_prompt": "",
+      "quantization": "disabled",
+      "use_disk_cache": true,
+      "device": "gpu"
+    },
+    "class_type": "WanVideoTextEncodeCached",
+    "_meta": {
+      "title": "Text encoder (umt5-xxl, cached)"
+    }
+  },
+  "60": {
+    "inputs": {
+      "cfg": 1,
+      "seed": 42,
+      "force_offload": false,
+      "add_noise_to_samples": false,
+      "model": [
+        "40",
+        0
+      ],
+      "image_embeds": [
+        "56",
+        0
+      ],
+      "scheduler": [
+        "47",
+        0
+      ],
+      "text_embeds": [
+        "57",
+        0
+      ]
+    },
+    "class_type": "WanVideoSamplerv2",
+    "_meta": {
+      "title": "Sampler (cfg 1, fixed seed)"
+    }
+  },
+  "61": {
+    "inputs": {
+      "enable_vae_tiling": false,
+      "tile_x": 272,
+      "tile_y": 272,
+      "tile_stride_x": 144,
+      "tile_stride_y": 128,
+      "normalization": "default",
+      "vae": [
+        "43",
+        0
+      ],
+      "samples": [
+        "60",
+        0
+      ]
+    },
+    "class_type": "WanVideoDecode",
+    "_meta": {
+      "title": "Decode"
+    }
+  },
+  "70": {
+    "inputs": {
+      "chunk_index": [
+        "20",
+        12
+      ],
+      "total_chunks": [
+        "20",
+        10
+      ],
+      "keep_frames": [
+        "20",
+        9
+      ],
+      "session": [
+        "21",
+        0
+      ],
+      "filename": [
+        "21",
+        1
+      ],
+      "stop_when_done": true,
+      "trim_start": [
+        "20",
+        8
+      ],
+      "images": [
+        "61",
+        0
+      ],
+      "original_audio": [
+        "11",
+        0
+      ],
+      "chunk_audio": [
+        "20",
+        0
+      ]
+    },
+    "class_type": "LongCatLongformWrite",
+    "_meta": {
+      "title": "Write chunk + stitch final video"
+    }
+  },
+  "73": {
+    "inputs": {
+      "backend": "inductor",
+      "fullgraph": false,
+      "mode": "default",
+      "dynamic": false,
+      "dynamo_cache_size_limit": 64,
+      "compile_transformer_blocks_only": true,
+      "dynamo_recompile_limit": 128,
+      "force_parameter_static_shapes": false,
+      "allow_unmerged_lora_compile": false
+    },
+    "class_type": "WanVideoTorchCompileSettings",
+    "_meta": {
+      "title": "WanVideo Torch Compile Settings"
+    }
+  }
+}
