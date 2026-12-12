@@ -11,7 +11,7 @@ RunPod serverless worker: **image + audio → talking-head video**. It runs your
 3. **Models → network volume:** keep them where they are on the pod (`/workspace/runpod-slim/ComfyUI/models`).
    Serverless mounts the same volume at `/runpod-volume`, and `entrypoint.sh` links ComfyUI's models folder there.
    For a different location, set the env var `MODELS_DIR`. The endpoint must be in the volume's datacenter.
-4. **Kill the 7.7 min cold start:** merge the LoRA into the fp8 model **once** on the pod, save that merged model to the volume, and point the workflow at it with the LoRA node removed. Cold start then drops to roughly the ~1 min load.
+4. **Cold start:** the workflow loads `LongCat-Avatar-15_fp8_e4m3fn_dmd_merged.safetensors` (DMD LoRA baked in with `tools/merge_lora.py`), so there is no LoRA merge at load. Re-run the script if the LoRA or base model changes.
 5. **Endpoint:** create it from this GitHub repo (RunPod builds it), pick a 5090 GPU, attach the volume, and set
    execution timeout ≥ 3 h (or match `JOB_TIMEOUT`). Turn on FlashBoot. Use 0 active workers (pay per use).
 

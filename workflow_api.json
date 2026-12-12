@@ -73,7 +73,7 @@
   },
   "40": {
     "inputs": {
-      "model": "LongCat-Avatar-15_fp8_e4m3fn.safetensors",
+      "model": "LongCat-Avatar-15_fp8_e4m3fn_dmd_merged.safetensors",
       "base_precision": "bf16",
       "quantization": "fp8_e4m3fn",
       "load_device": "main_device",
@@ -82,27 +82,11 @@
       "compile_args": [
         "73",
         0
-      ],
-      "lora": [
-        "41",
-        0
       ]
     },
     "class_type": "WanVideoModelLoader",
     "_meta": {
       "title": "LongCat-Avatar 1.5 (fp8 e4m3fn)"
-    }
-  },
-  "41": {
-    "inputs": {
-      "lora": "LongCat-Avatar-15_dmd_distill_lora_rank128_bf16.safetensors",
-      "strength": 1,
-      "low_mem_load": false,
-      "merge_loras": true
-    },
-    "class_type": "WanVideoLoraSelect",
-    "_meta": {
-      "title": "DMD distill LoRA (8 steps)"
     }
   },
   "43": {
