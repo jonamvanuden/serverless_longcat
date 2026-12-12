@@ -14,6 +14,8 @@ Run on a pod with the network volume attached (models at /workspace/runpod-slim/
 
 The output has exactly the template's keys and dtypes (fp8 where the template is fp8), with the LoRA
 added:  W += strength * (alpha / rank) * up @ down   (+ diff / diff_b entries if the LoRA has them).
+Merged fp8 weights are stochastically rounded, like ComfyUI's runtime merge: nearest rounding would
+round the (small) LoRA delta straight back off weights that are already fp8.
 It refuses to write anything if a LoRA weight matches no model weight.
 """
 import argparse
@@ -29,6 +31,18 @@ LORA_PREFIXES = ("base_model.model.", "model.diffusion_model.", "diffusion_model
 DOWN = ("lora_down.weight", "lora_A.weight", "lora.down.weight", "lora_down", "lora_A")
 UP = ("lora_up.weight", "lora_B.weight", "lora.up.weight", "lora_up", "lora_B")
 FP8_MAX = {torch.float8_e4m3fn: 448.0, torch.float8_e5m2: 57344.0}
+FP8_BITS = {torch.float8_e4m3fn: (3, -6), torch.float8_e5m2: (2, -14)}  # mantissa bits, min normal exponent
+
+
+def stochastic_fp8(x, dtype, gen):
+    """Round to fp8 up or down at random, weighted by distance (as ComfyUI does when it merges LoRAs).
+    Nearest rounding would undo a small LoRA delta on weights that already sit on the fp8 grid:
+    fp8 steps are 6-12% apart, LoRA deltas are usually <1%. Stochastic rounding keeps the delta on average."""
+    mbits, emin = FP8_BITS[dtype]
+    x = x.float().clamp(-FP8_MAX[dtype], FP8_MAX[dtype])
+    ulp = torch.pow(2.0, torch.floor(torch.log2(x.abs().clamp_min(2.0 ** emin))) - mbits)
+    noise = torch.rand(x.shape, generator=gen, device=x.device)
+    return (torch.floor(x / ulp + noise) * ulp).clamp(-FP8_MAX[dtype], FP8_MAX[dtype]).to(dtype)
 
 
 def strip(key, prefixes):
@@ -107,6 +121,7 @@ def main():
         sys.exit(f"--base lacks {len(missing_in_base)} template keys (first 10): {missing_in_base[:10]}")
 
     out, merged, biases = {}, 0, 0
+    gen = torch.Generator(device=a.device).manual_seed(0)
     for i, (n, tk) in enumerate(norm.items()):
         dtype = tf.get_slice(tk).get_dtype()
         dtype = getattr(torch, {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16",
@@ -132,7 +147,9 @@ def main():
         if bias_mod and bias_mod + ".weight" in plan and "diff_b" in plan[bias_mod + ".weight"]:
             w = w.to(a.device, torch.float32) + a.strength * plan[bias_mod + ".weight"]["diff_b"].to(a.device, torch.float32)
             changed, biases = True, biases + 1
-        if dtype in FP8_MAX and (changed or w.dtype != dtype):
+        if dtype in FP8_MAX and changed:
+            w = stochastic_fp8(w, dtype, gen)
+        elif dtype in FP8_MAX and w.dtype != dtype:
             w = w.to(torch.float32).clamp(-FP8_MAX[dtype], FP8_MAX[dtype])
         out[tk] = w.to(dtype).to("cpu").contiguous()
         if i % 200 == 0:
