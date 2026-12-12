@@ -1,13 +1,20 @@
 # CUDA 12.8 / cu128 torch, Ubuntu 24.04 / Python 3.12 -> works on RTX 5090 (Blackwell)
 FROM runpod/worker-comfyui:5.10.0-base
 
-ARG PIP=/comfyui/.venv/bin/pip
+# Install into the SAME python the worker runs: /opt/venv (first on PATH; start.sh and entrypoint use `python`).
+# NOT /comfyui/.venv - that venv is never used at runtime.
+# Constraints keep torch at the version the sageattention wheel was built against, whatever a
+# requirements file asks for.
+ARG PIP="python -m pip"
+RUN printf 'torch==2.10.0\ntorchvision==0.25.0\ntorchaudio==2.10.0\ntriton==3.6.0\n' > /constraints.txt
+ENV PIP_CONSTRAINT=/constraints.txt
 
 # Write/stitch shells out to ffmpeg
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg git && rm -rf /var/lib/apt/lists/*
 
 # Same torch/triton as the pod: the sageattention wheel is compiled against exactly these
-RUN $PIP install --no-cache-dir torch==2.10.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128 \
+RUN which python && python --version \
+ && $PIP install --no-cache-dir torch==2.10.0 torchvision==0.25.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128 \
  && $PIP install --no-cache-dir triton==3.6.0
 
 # ComfyUI v0.35.0 = what the pod runs (its 3a08ef3 is a local RunPod bundle commit of v0.35.0).
@@ -30,6 +37,13 @@ COPY wheels/ /tmp/wheels/
 RUN if ls /tmp/wheels/*.whl >/dev/null 2>&1; then $PIP install --no-cache-dir --no-deps /tmp/wheels/*.whl; \
     else echo "WARNING: no sageattention wheel - set attention_mode to sdpa"; fi \
  && rm -rf /tmp/wheels
+
+# Fail the BUILD (not the first job) if the runtime python has the wrong versions
+RUN python -c "import importlib.metadata as m; \
+want={'torch':'2.10.0','triton':'3.6.0','comfy-aimdo':'0.5.3','comfy-kitchen':'0.2.33','sageattention':'2.2.0'}; \
+have={k:m.version(k) for k in want}; print('versions:', have); \
+bad={k:(have[k],v) for k,v in want.items() if not have[k].startswith(v)}; \
+assert not bad, 'wrong versions (have, want): %s' % bad"
 
 # One job = one worker: never share a render out to other workers (no coordinator runs here)
 ENV LONGCAT_PARALLEL=0
