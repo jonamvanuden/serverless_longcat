@@ -9,8 +9,8 @@ ARG PIP="python -m pip"
 RUN printf 'torch==2.10.0\ntorchvision==0.25.0\ntorchaudio==2.10.0\ntriton==3.6.0\n' > /constraints.txt
 ENV PIP_CONSTRAINT=/constraints.txt
 
-# Write/stitch shells out to ffmpeg
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg git && rm -rf /var/lib/apt/lists/*
+# Write/stitch shells out to ffmpeg; torch.compile (triton) needs gcc + Python headers to build its launcher
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg git build-essential python3-dev && rm -rf /var/lib/apt/lists/*
 
 # Same torch/triton as the pod: the sageattention wheel is compiled against exactly these
 RUN which python && python --version \
