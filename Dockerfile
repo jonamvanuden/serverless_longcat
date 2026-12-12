@@ -29,6 +29,10 @@ RUN cd /comfyui/custom_nodes \
  && git clone --quiet --filter=blob:none https://github.com/kijai/ComfyUI-KJNodes && git -C ComfyUI-KJNodes checkout --quiet 57105374f47d \
  && $PIP install --no-cache-dir -r ComfyUI-WanVideoWrapper/requirements.txt -r ComfyUI-KJNodes/requirements.txt
 
+# No-LoRA models (the LoRA is baked in with tools/merge_lora.py): load weights once, not per chunk (else OOM on chunk 2)
+COPY tools/patch_wanvideo.py /tmp/patch_wanvideo.py
+RUN python /tmp/patch_wanvideo.py /comfyui/custom_nodes/ComfyUI-WanVideoWrapper && rm /tmp/patch_wanvideo.py
+
 # Your own longform node (not public)
 COPY custom_nodes/comfyui-longcat-longform /comfyui/custom_nodes/comfyui-longcat-longform
 
