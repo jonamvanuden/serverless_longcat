@@ -1,5 +1,5 @@
 """Runs handler against a fake ComfyUI HTTP server. python tests/test_handler.py"""
-import base64, json, os, sys, tempfile, threading, http.server, importlib
+import base64, json, os, sys, time, tempfile, threading, http.server, importlib
 
 tmp = tempfile.mkdtemp()
 os.environ.update(COMFY_URL="http://127.0.0.1:18188", COMFY_INPUT_DIR=f"{tmp}/in",
@@ -118,4 +118,19 @@ assert session == "in_abc_final", session
 assert h.session_dir("in_abc").endswith(f"longcat_longform/{session}")
 assert lcl._filename_from_prompt(patched, session) == "in_abc_final.mp4"
 print("ok names match real node")
+
+# 8. ComfyUI died at startup -> fail fast with its log, not a 10-minute wait
+import subprocess
+dead = subprocess.Popen(["true"]); dead.wait()
+open("/tmp/comfyui.pid", "w").write(str(dead.pid))
+open(h.COMFY_LOG, "w").write("Traceback...\nImportError: sageattention boom\n")
+h.COMFY, saved = "http://127.0.0.1:1", h.COMFY
+t0 = time.time()
+try:
+    h.wait_for_comfy(timeout=30); raise AssertionError("should fail")
+except h.JobError as e:
+    assert "exited during startup" in str(e) and "sageattention boom" in str(e), e
+assert time.time() - t0 < 5, "did not fail fast"
+h.COMFY = saved; os.remove("/tmp/comfyui.pid")
+print("ok comfy crash reported with log")
 print("ALL PASSED")

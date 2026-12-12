@@ -60,16 +60,46 @@ class JobError(Exception):
 
 # ---------- comfy ----------
 
-def wait_for_comfy(timeout=300):
-    deadline = time.time() + timeout
+COMFY_LOG = "/tmp/comfyui.log"
+COMFY_START_TIMEOUT = int(os.environ.get("COMFY_START_TIMEOUT", "600"))
+
+
+def comfy_log_tail(n=60):
+    try:
+        with open(COMFY_LOG, errors="replace") as f:
+            return "".join(f.readlines()[-n:])
+    except OSError:
+        return "(no ComfyUI log)"
+
+
+def comfy_alive():
+    """False once the ComfyUI process started by entrypoint.sh has exited."""
+    try:
+        with open("/tmp/comfyui.pid") as f:
+            pid = int(f.read().strip())
+    except (OSError, ValueError):
+        return True  # unknown: don't claim it died
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def wait_for_comfy(timeout=None):
+    deadline = time.time() + (timeout or COMFY_START_TIMEOUT)
     while time.time() < deadline:
         try:
             if requests.get(f"{COMFY}/system_stats", timeout=5).ok:
                 return
         except requests.RequestException:
             pass
+        if not comfy_alive():
+            raise JobError("ComfyUI exited during startup. Last log lines:\n" + comfy_log_tail())
         time.sleep(1)
-    raise JobError("ComfyUI did not come up")
+    raise JobError(f"ComfyUI did not come up in {timeout or COMFY_START_TIMEOUT}s. Last log lines:\n" + comfy_log_tail())
 
 
 def queue_prompt(workflow):
@@ -90,7 +120,7 @@ def wait_for_history(prompt_id, job, deadline, label=""):
             if status.get("status_str") == "error":
                 msgs = [m for m in status.get("messages", []) if m[0] == "execution_error"]
                 detail = msgs[-1][1] if msgs else status
-                raise JobError(f"Workflow failed: {json.dumps(detail)[:2000]}")
+                raise JobError(f"Workflow failed: {json.dumps(detail)[:2000]}\nComfyUI log:\n{comfy_log_tail(40)}")
             if status.get("completed", True):
                 return entry
         if time.time() - last_update > 30:
